@@ -2,35 +2,51 @@ name: Upload Latest Artifacts to Release
 
 on:
   release:
-    types: [published]
+    types: [released]
+
+permissions:
+  contents: write
+  actions: read
 
 jobs:
   package:
     name: Release New Mainline Slippi Dolphin
     runs-on: ubuntu-latest
     steps:
-      - name: 'Get version'
+      - name: Get version
         run: |
-          echo "VERSION=$(echo ${{ github.ref }} | cut -d "v" -f 2)" >> $GITHUB_ENV
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
       - name: Download latest artifacts
-        uses: dawidd6/action-download-artifact@v2
+        uses: dawidd6/action-download-artifact@v6
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: main.yml
-          branch: slippi
-      - name: Organize release files"
+          branch: dav
+          path: artifacts
+
+      - name: Organize release files
         run: |
-          rm -rf *playback*
-          find ./ -mindepth 2 -type f -exec mv -t ./ -i '{}' +
-          find . -type d -empty -delete
-          unzip *linux* && rm -rf Sys && mv *linux* "Mainline-Slippi-${{ env.VERSION }}-Linux.zip"
-          mv *.dmg "Mainline-Slippi-${{ env.VERSION }}-Mac.dmg"
-          mv *windows* "Mainline-Slippi-${{ env.VERSION }}-Win.zip"
+          mkdir -p dist
+          linux_zip="$(find artifacts -type f -name '*mainline-linux-netplay*.zip' | head -n 1)"
+          win_zip="$(find artifacts -type f -name '*mainline-windows-netplay*.zip' | head -n 1)"
+          mac_dmg="$(find artifacts -type f -name '*.dmg' | head -n 1 || true)"
+
+          if [[ -z "${linux_zip}" || -z "${win_zip}" ]]; then
+            echo "Missing expected netplay artifacts under artifacts/:" >&2
+            find artifacts -maxdepth 4 >&2
+            exit 1
+          fi
+
+          mv "${linux_zip}" "dist/Mainline-Slippi-${VERSION}-Linux.zip"
+          mv "${win_zip}" "dist/Mainline-Slippi-${VERSION}-Win.zip"
+          if [[ -n "${mac_dmg}" && -f "${mac_dmg}" ]]; then
+            mv "${mac_dmg}" "dist/Mainline-Slippi-${VERSION}-Mac.dmg"
+          fi
+          ls -lh dist/
+
       - name: Upload binaries to release
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ./*
-          tag: ${{ github.ref }}
-          overwrite: true
-          file_glob: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.ref_name }}" dist/* --clobber --repo "${{ github.repository }}"

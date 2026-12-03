@@ -26,7 +26,9 @@
 
 #include "Core/Boot/Boot.h"
 #include "Core/Config/MainSettings.h"
+#include "Core/ConfigManager.h"
 #include "Core/Core.h"
+#include "Core/DAV/DavIpc.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/System.h"
 
@@ -184,6 +186,22 @@ int main(int argc, char* argv[])
   if (options.is_set("hide-seekbar"))
     Settings::Instance().SetSlippiSeekbarEnabled(false);
 #endif
+  if (options.is_set("dav_slippi_server"))
+  {
+    const char* raw_srv = static_cast<const char*>(options.get("dav_slippi_server"));
+    if (raw_srv && raw_srv[0] != '\0')
+      DAV::SetSlippiServerOverride(raw_srv);
+  }
+  if (options.is_set("dav_ipc"))
+  {
+    const long port = static_cast<long>(options.get("dav_ipc"));
+    if (port > 0 && port < 65536)
+    {
+      SConfig::GetInstance().bBootToPause = true;
+      Config::SetCurrent(Config::MAIN_CONFIRM_ON_STOP, false);
+      DAV::StartServer(static_cast<u16>(port));
+    }
+  }
 
   // Hook up alerts from core
   Common::RegisterMsgAlertHandler(QtMsgAlertHandler);
@@ -315,6 +333,7 @@ int main(int argc, char* argv[])
     retval = app.exec();
   }
 
+  DAV::StopServer();
   Core::Shutdown(Core::System::GetInstance());
   UICommon::Shutdown();
   Host::GetInstance()->deleteLater();

@@ -329,6 +329,15 @@ void RunCodeHandler(const Core::CPUThreadGuard& guard)
   ppc_state.pc = ppc_state.npc = ENTRY_POINT;
 }
 
+void ForceReinstallAndRunCodeHandler(const Core::CPUThreadGuard& guard)
+{
+  {
+    std::lock_guard codes_lock(s_active_codes_lock);
+    s_code_handler_installed = Installation::Uninstalled;
+  }
+  RunCodeHandler(guard);
+}
+
 u32 GetGctLength()
 {
   std::lock_guard<std::mutex> lk(s_active_codes_lock);

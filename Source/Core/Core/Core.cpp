@@ -43,6 +43,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
+#include "Core/DAV/DavIpc.h"
 #include "Core/DSPEmulator.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/FifoPlayer/FifoPlayer.h"
@@ -152,6 +153,8 @@ void FrameUpdateOnCPUThread()
 
 void OnFrameEnd(Core::System& system)
 {
+  DAV::OnFrameEnd(system);
+
 #ifdef USE_MEMORYWATCHER
   if (s_memory_watcher)
   {

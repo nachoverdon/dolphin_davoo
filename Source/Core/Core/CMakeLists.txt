@@ -63,6 +63,8 @@ add_library(core
   CoreTiming.h
   CPUThreadConfigCallback.cpp
   CPUThreadConfigCallback.h
+  DAV/DavIpc.cpp
+  DAV/DavIpc.h
   Debugger/BranchWatch.cpp
   Debugger/BranchWatch.h
   Debugger/CodeTrace.cpp
@@ -838,6 +840,10 @@ endif()
 if(MSVC)
   # Add precompiled header
   target_link_libraries(core PRIVATE use_pch)
+endif()
+
+if(WIN32)
+  target_link_libraries(core PRIVATE ws2_32)
 endif()
 
 if(USE_RETRO_ACHIEVEMENTS)

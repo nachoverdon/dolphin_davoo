@@ -17,6 +17,7 @@
 #include "Common/MsgHandler.h"
 #include "Common/StringUtil.h"
 #include "Core/Core.h"
+#include "Core/DAV/DavIpc.h"
 #include "Core/HLE/HLE_VarArgs.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
@@ -46,6 +47,8 @@ void HLE_OSPanic(const Core::CPUThreadGuard& guard)
   StringPopBackIf(&msg, '\n');
 
   PanicAlertFmt("OSPanic: {}: {}", error, msg);
+  DAV::PushEvent("ospanic", fmt::format("{:08x}->{:08x}| OSPanic: {}: {}", LR(ppc_state),
+                                        ppc_state.pc, error, msg));
   ERROR_LOG_FMT(OSREPORT_HLE, "{:08x}->{:08x}| OSPanic: {}: {}", LR(ppc_state), ppc_state.pc, error,
                 msg);
 
@@ -92,8 +95,10 @@ static void HLE_GeneralDebugPrint(const Core::CPUThreadGuard& guard, ParameterTy
 
   StringPopBackIf(&report_message, '\n');
 
-  NOTICE_LOG_FMT(OSREPORT_HLE, "{:08x}->{:08x}| {}", LR(ppc_state), ppc_state.pc,
-                 SHIFTJISToUTF8(report_message));
+  const std::string utf8_msg = SHIFTJISToUTF8(report_message);
+  DAV::PushEvent("osreport",
+                 fmt::format("{:08x}->{:08x}| {}", LR(ppc_state), ppc_state.pc, utf8_msg));
+  NOTICE_LOG_FMT(OSREPORT_HLE, "{:08x}->{:08x}| {}", LR(ppc_state), ppc_state.pc, utf8_msg);
 }
 
 // Generalized function for printing formatted string using parameter list.
@@ -132,8 +137,10 @@ void HLE_write_console(const Core::CPUThreadGuard& guard)
 
   StringPopBackIf(&report_message, '\n');
 
-  NOTICE_LOG_FMT(OSREPORT_HLE, "{:08x}->{:08x}| {}", LR(ppc_state), ppc_state.pc,
-                 SHIFTJISToUTF8(report_message));
+  const std::string utf8_msg = SHIFTJISToUTF8(report_message);
+  DAV::PushEvent("osreport",
+                 fmt::format("{:08x}->{:08x}| {}", LR(ppc_state), ppc_state.pc, utf8_msg));
+  NOTICE_LOG_FMT(OSREPORT_HLE, "{:08x}->{:08x}| {}", LR(ppc_state), ppc_state.pc, utf8_msg);
 }
 
 // Log (v)dprintf message if fd is 1 (stdout) or 2 (stderr)

@@ -134,6 +134,16 @@ std::unique_ptr<optparse::OptionParser> CreateParser(ParserOptions options)
       .action("store_true")
       .help("Disable and hide seekbar during playback");
 #endif
+  parser->add_option("--dav-ipc")
+      .action("store")
+      .metavar("<port>")
+      .type("int")
+      .help("Start DAV TCP JSON-Lines IPC server on port");
+  parser->add_option("--dav-slippi-server")
+      .action("store")
+      .metavar("<url>")
+      .type("string")
+      .help("Override Slippi server URL");
 
   return parser;
 }

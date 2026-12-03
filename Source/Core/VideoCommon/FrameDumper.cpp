@@ -9,6 +9,7 @@
 
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
+#include "Core/DAV/DavIpc.h"
 
 #include "VideoCommon/AbstractFramebuffer.h"
 #include "VideoCommon/AbstractGfx.h"
@@ -221,6 +222,11 @@ void FrameDumper::FrameDumpThreadFunc()
 
     auto frame = m_frame_dump_data;
 
+    if (DAV::WantFrameCache() && frame.data && frame.width > 0 && frame.height > 0)
+    {
+      DAV::StoreLastFrame(frame.data, frame.width, frame.height, frame.stride);
+    }
+
     // Save screenshot
     if (m_screenshot_request.TestAndClear())
     {
@@ -347,7 +353,7 @@ void FrameDumper::SaveScreenshot(std::string filename)
 
 bool FrameDumper::IsFrameDumping() const
 {
-  if (m_screenshot_request.IsSet())
+  if (m_screenshot_request.IsSet() || DAV::WantFrameCache())
     return true;
 
   if (Config::Get(Config::MAIN_MOVIE_DUMP_FRAMES))
