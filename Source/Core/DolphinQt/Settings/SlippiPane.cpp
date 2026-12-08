@@ -13,11 +13,8 @@
 
 #include "DolphinQt/QtUtils/NonDefaultQPushButton.h"
 
-#ifndef IS_PLAYBACK
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/EXI/EXI_DeviceSlippi.h"
-#include "SlippiPane.h"
-#endif
 
 SlippiPane::SlippiPane(QWidget* parent) : QWidget(parent)
 {

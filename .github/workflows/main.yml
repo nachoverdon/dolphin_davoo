@@ -3,10 +3,25 @@ name: Builds
 on:
   push:
     branches:
-        - "**"
+      - "**"
+    tags:
+      - "v*"
   pull_request:
     branches:
       - slippi
+      - dav
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: "Run full cross-platform Netplay + Playback matrix"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   pre_build:
@@ -14,32 +29,46 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_skip: ${{ steps.skip_check.outputs.should_skip }}
+      full_matrix: ${{ steps.matrix_mode.outputs.full_matrix }}
+      linux_matrix: ${{ steps.matrix_mode.outputs.linux_matrix }}
     steps:
       - id: skip_check
         uses: fkirc/skip-duplicate-actions@master
         with:
           concurrent_skipping: "same_content"
-          do_not_skip: '["push", "workflow_dispatch", "schedule"]'
+          do_not_skip: '["push", "release", "workflow_dispatch", "schedule"]'
+      - id: matrix_mode
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "release" ]] || [[ "${{ github.ref }}" == refs/tags/v* ]] || { [[ "${{ github.event_name }}" == "workflow_dispatch" ]] && [[ "${{ inputs.full_matrix }}" != "false" ]]; }; then
+            echo "full_matrix=true" >> "$GITHUB_OUTPUT"
+            echo 'linux_matrix=[{"build_type":"Netplay","artifact_name":"mainline-linux-netplay","build_config":"netplay"},{"build_type":"Playback","artifact_name":"mainline-linux-playback","build_config":"playback"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo "full_matrix=false" >> "$GITHUB_OUTPUT"
+            echo 'linux_matrix=[{"build_type":"Netplay","artifact_name":"mainline-linux-netplay","build_config":"netplay"}]' >> "$GITHUB_OUTPUT"
+          fi
 
-  # goal is to prevent merges when the commit is not from the main branch, builds should still succeed
+  # goal is to prevent merges when the commit is not from the expected branch, builds should still succeed
   check_rust_commit:
     needs: [pre_build]
     if: ${{ needs.pre_build.outputs.should_skip != 'true' }}
-    name: Verify SlippiRustExtensions Commit is in Main
+    name: Verify SlippiRustExtensions Commit is in Dav/Main
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Main Branch Check
+      - name: Dav/Main Branch Check
         shell: bash
         run: |
+          git submodule sync Externals/SlippiRustExtensions
           git submodule update --init Externals/SlippiRustExtensions
           cd Externals/SlippiRustExtensions
+          git fetch origin dav main || git fetch origin
           commit_id=$(git rev-parse HEAD)
-          git branch --contains $commit_id | grep main
+          git branch -r --contains "$commit_id" | grep -E '(^|[ /])origin/(dav|main)$'
 
   windows:
     needs: [pre_build]
-    if: ${{ needs.pre_build.outputs.should_skip != 'true' }}
+    if: ${{ needs.pre_build.outputs.should_skip != 'true' && needs.pre_build.outputs.full_matrix == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,10 +96,16 @@ jobs:
         with:
           toolchain: ${{ steps.rust_ver.outputs.rust_ver }}  # Pin to our specific Rust version.
           rustflags: ""  # Disable default injection of warnings = errors.
+          cache: false
+      - name: "Cache Rust dependencies"
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Externals/SlippiRustExtensions -> build/cargo/build
+          key: windows-${{ matrix.build_type }}
       - name: 'Fetch Git Tags'
         shell: bash
         run: |
-          git fetch --prune --unshallow
+          git fetch --prune --unshallow --no-recurse-submodules
           echo "GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD)" >> $GITHUB_ENV
           echo "GIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
           echo "GIT_TAG=$(git describe --tags --abbrev=0)" >> $GITHUB_ENV
@@ -144,14 +179,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build_type: [Netplay, Playback]
-        include:
-          - build_type: Netplay
-            artifact_name: mainline-linux-netplay
-            build_config: netplay
-          - build_type: Playback
-            artifact_name: mainline-linux-playback
-            build_config: playback
+        include: ${{ fromJson(needs.pre_build.outputs.linux_matrix) }}
     name: "Linux ${{ matrix.build_type }}"
     runs-on: ubuntu-22.04
     steps:
@@ -168,9 +196,18 @@ jobs:
         with:
           toolchain: ${{ steps.rust_ver.outputs.rust_ver }}  # Pin to our specific Rust version.
           rustflags: ""  # Disable default injection of warnings = errors.
+          cache: false
+      - name: "Export Rust sysroot library path"
+        shell: bash
+        run: echo "LD_LIBRARY_PATH=$(rustc --print sysroot)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+      - name: "Cache Rust dependencies"
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Externals/SlippiRustExtensions -> build/cargo/build
+          key: linux-${{ matrix.build_config }}
       - name: 'Fetch Git Tags'
         run: |
-          git fetch --prune --unshallow
+          git fetch --prune --unshallow --no-recurse-submodules
           echo "GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD)" >> $GITHUB_ENV
           echo "GIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
           echo "GIT_TAG=$(git describe --tags --abbrev=0)" >> $GITHUB_ENV
@@ -217,7 +254,14 @@ jobs:
           libqt6svg6-dev \
           libxxf86vm-dev \
           x11proto-xinerama-dev \
-          libfuse2
+          libfuse2 \
+          ccache
+      - name: "Setup ccache"
+        if: success()
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: dolphin-linux-${{ matrix.build_config }}
+          max-size: 2G
       - name: "Build ${{ matrix.build_type }} Dolphin"
         working-directory: ${{ github.workspace }}
         run: |
@@ -245,7 +289,8 @@ jobs:
           path: "./artifact/"
   macOS:
     needs: [pre_build]
-    if: ${{ needs.pre_build.outputs.should_skip != 'true' }}
+    if: ${{ needs.pre_build.outputs.should_skip != 'true' && needs.pre_build.outputs.full_matrix == 'true' }}
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -273,9 +318,15 @@ jobs:
         with:
           toolchain: ${{ steps.rust_ver.outputs.rust_ver }}  # Pin to our specific Rust version.
           rustflags: ""  # Disable default injection of warnings = errors.
+          cache: false
+      - name: "Cache Rust dependencies"
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Externals/SlippiRustExtensions -> build/cargo/build
+          key: macos-${{ matrix.build_config }}
       - name: 'Fetch Git Tags'
         run: |
-          git fetch --prune --unshallow
+          git fetch --prune --unshallow --no-recurse-submodules
           echo "GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD)" >> $GITHUB_ENV
           echo "GIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
           echo "GIT_TAG=$(git describe --tags --abbrev=0)" >> $GITHUB_ENV
@@ -292,8 +343,15 @@ jobs:
           libao \
           sound-touch \
           hidapi \
-          qt@6
+          qt@6 \
+          ccache
 #         brew upgrade cmake
+      - name: "Setup ccache"
+        if: success()
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: dolphin-macos-${{ matrix.build_config }}
+          max-size: 2G
       - name: "Build ${{ matrix.build_type }} Dolphin"
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -348,14 +406,62 @@ jobs:
           /usr/bin/codesign -f -s "${{ secrets.APPLE_IDENTITY_HASH }}" --deep --options runtime ./artifact/${{ env.FILE_NAME }}.dmg
           chmod +x Tools/notarize_netplay.sh && ./Tools/notarize_netplay.sh ./artifact/${{ env.FILE_NAME }}.dmg
       - name: "Publish"
-        if: success() || failure()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
           path: "./artifact/"
-      #- name: "Enable Admin Debugging via SSH (if failed)"
-      # if: failure()
-      # uses: luchihoratiu/debug-via-ssh@main
-      # with:
-      #  NGROK_AUTH_TOKEN: ${{ secrets.NGROK_TOKEN }}
-      #   SSH_PASS: ${{ secrets.NGROK_PASS }}
+
+  publish_release:
+    needs: [linux, windows, macOS]
+    if: ${{ always() && github.event_name == 'release' && needs.linux.result == 'success' && needs.windows.result == 'success' }}
+    name: Publish Release Assets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Get version
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Organize release files
+        shell: bash
+        run: |
+          mkdir -p dist
+          linux_netplay="$(find artifacts/mainline-linux-netplay -type f -name '*.zip' 2>/dev/null | head -n 1 || true)"
+          linux_playback="$(find artifacts/mainline-linux-playback -type f -name '*.zip' 2>/dev/null | head -n 1 || true)"
+          win_netplay="$(find artifacts/mainline-windows-netplay -type f -name '*.zip' 2>/dev/null | head -n 1 || true)"
+          win_playback="$(find artifacts/mainline-windows-playback -type f -name '*.zip' 2>/dev/null | head -n 1 || true)"
+          mac_netplay="$(find artifacts/mainline-macOS-netplay -type f -name '*.dmg' 2>/dev/null | head -n 1 || true)"
+          mac_playback="$(find artifacts/mainline-macOS-playback -type f -name '*.dmg' 2>/dev/null | head -n 1 || true)"
+
+          if [[ -z "${linux_netplay}" || -z "${win_netplay}" ]]; then
+            echo "Missing expected netplay artifacts under artifacts/:" >&2
+            find artifacts -maxdepth 4 >&2
+            exit 1
+          fi
+
+          mv "${linux_netplay}" "dist/Mainline-Slippi-${VERSION}-Linux.zip"
+          if [[ -n "${linux_playback}" && -f "${linux_playback}" ]]; then
+            mv "${linux_playback}" "dist/Mainline-Slippi-${VERSION}-Linux-Playback.zip"
+          fi
+          mv "${win_netplay}" "dist/Mainline-Slippi-${VERSION}-Win.zip"
+          if [[ -n "${win_playback}" && -f "${win_playback}" ]]; then
+            mv "${win_playback}" "dist/Mainline-Slippi-${VERSION}-Win-Playback.zip"
+          fi
+          if [[ -n "${mac_netplay}" && -f "${mac_netplay}" ]]; then
+            mv "${mac_netplay}" "dist/Mainline-Slippi-${VERSION}-Mac.dmg"
+          fi
+          if [[ -n "${mac_playback}" && -f "${mac_playback}" ]]; then
+            mv "${mac_playback}" "dist/Mainline-Slippi-${VERSION}-Mac-Playback.dmg"
+          fi
+          ls -lh dist/
+      - name: Upload binaries to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.ref_name }}" dist/* --clobber --repo "${{ github.repository }}"

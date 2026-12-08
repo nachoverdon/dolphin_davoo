@@ -56,7 +56,8 @@
 	url = https://github.com/corrosion-rs/corrosion.git
 [submodule "Externals/SlippiRustExtensions"]
 	path = Externals/SlippiRustExtensions
-	url = https://github.com/project-slippi/slippi-rust-extensions.git
+	url = https://github.com/nachoverdon/slippi-rust-extensions_davoo.git
+	branch = dav
 [submodule "Externals/rcheevos/rcheevos"]
 	path = Externals/rcheevos/rcheevos
 	url = https://github.com/RetroAchievements/rcheevos.git

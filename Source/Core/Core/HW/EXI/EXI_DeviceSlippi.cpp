@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
+#include <iostream>
 #include <semver/include/semver200.h>
 #include <utility>  // std::move
 
@@ -935,6 +936,16 @@ void CEXISlippi::prepareFrameData(u8* payload)
 
   // If loading from queue, move on to the next replay if we have past end_frame
   auto watch_settings = g_replay_comm->current;
+#ifdef IS_PLAYBACK
+  if (m_should_output_cout && !m_output_current_frame && frame_idx >= watch_settings.start_frame)
+    m_output_current_frame = true;
+  if (m_should_output_cout && m_output_current_frame)
+  {
+    std::cout << "[CURRENT_FRAME] " << frame_idx << std::endl;
+    if (frame_idx >= watch_settings.end_frame)
+      m_output_current_frame = false;
+  }
+#endif
   if (frame_idx > watch_settings.end_frame)
   {
     INFO_LOG_FMT(SLIPPI, "Killing game because we are past end_frame");
@@ -1164,6 +1175,24 @@ void CEXISlippi::prepareIsFileReady()
     m_read_queue.push_back(0);
     return;
   }
+
+#ifdef IS_PLAYBACK
+  m_should_output_cout =
+      SConfig::GetSlippiConfig().cout_enabled && g_replay_comm->getSettings().mode != "mirror";
+  m_output_current_frame = false;
+  if (m_should_output_cout)
+  {
+    auto last_frame = m_current_game->GetLatestIndex();
+    auto game_end_method = m_current_game->GetGameEndMethod();
+    auto watch_settings = g_replay_comm->current;
+    std::cout << "[FILE_PATH] " << watch_settings.path << std::endl;
+    if (game_end_method == 0 || game_end_method == 7)
+      std::cout << "[LRAS]" << std::endl;
+    std::cout << "[PLAYBACK_START_FRAME] " << watch_settings.start_frame << std::endl;
+    std::cout << "[GAME_END_FRAME] " << last_frame << std::endl;
+    std::cout << "[PLAYBACK_END_FRAME] " << watch_settings.end_frame << std::endl;
+  }
+#endif
 
   INFO_LOG_FMT(SLIPPI, "EXI_DeviceSlippi.cpp: Replay file loaded successfully!?");
 

@@ -653,8 +653,8 @@ endif()
 
 if(SLIPPI_PLAYBACK)
   # Slippi Playback build option
-  # message("Enabling Playback build")
-  # add_definitions(-DIS_PLAYBACK=1)
+  message(STATUS "Enabling Playback build")
+  add_definitions(-DIS_PLAYBACK=1)
 endif()
 
 ########################################

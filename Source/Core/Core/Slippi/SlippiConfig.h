@@ -27,5 +27,6 @@ struct Config
   bool oc_enable = true;
   float oc_factor = 1.0f;
   std::string slippi_input = "";
+  bool cout_enabled = false;
 };
 }  // namespace Slippi

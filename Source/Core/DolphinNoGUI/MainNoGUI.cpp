@@ -301,6 +301,8 @@ int main(int argc, char* argv[])
     slippi_input_path = static_cast<const char*>(options.get("slippi_input"));
     SConfig::GetSlippiConfig().slippi_input = slippi_input_path.value();
   }
+  if (options.is_set("cout"))
+    SConfig::GetSlippiConfig().cout_enabled = true;
 #endif
 
   s_platform = GetPlatform(options);

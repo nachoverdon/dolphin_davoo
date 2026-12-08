@@ -1,8 +1,12 @@
 name: Upload Latest Artifacts to Release
 
 on:
-  release:
-    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach latest artifacts to (e.g. v1.0.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -15,7 +19,9 @@ jobs:
     steps:
       - name: Get version
         run: |
-          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          TAG="${{ inputs.tag }}"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Download latest artifacts
         uses: dawidd6/action-download-artifact@v6
@@ -28,9 +34,12 @@ jobs:
       - name: Organize release files
         run: |
           mkdir -p dist
-          linux_zip="$(find artifacts -type f -name '*mainline-linux-netplay*.zip' | head -n 1)"
-          win_zip="$(find artifacts -type f -name '*mainline-windows-netplay*.zip' | head -n 1)"
-          mac_dmg="$(find artifacts -type f -name '*.dmg' | head -n 1 || true)"
+          linux_zip="$(find artifacts -type f -name '*mainline-linux-netplay*.zip' | head -n 1 || true)"
+          linux_playback_zip="$(find artifacts -type f -name '*mainline-linux-playback*.zip' | head -n 1 || true)"
+          win_zip="$(find artifacts -type f -name '*mainline-windows-netplay*.zip' | head -n 1 || true)"
+          win_playback_zip="$(find artifacts -type f -name '*mainline-windows-playback*.zip' | head -n 1 || true)"
+          mac_dmg="$(find artifacts -type f -name '*mainline-macOS-netplay*.dmg' -o -name '*.dmg' | head -n 1 || true)"
+          mac_playback_dmg="$(find artifacts -type f -name '*mainline-macOS-playback*.dmg' | head -n 1 || true)"
 
           if [[ -z "${linux_zip}" || -z "${win_zip}" ]]; then
             echo "Missing expected netplay artifacts under artifacts/:" >&2
@@ -39,9 +48,18 @@ jobs:
           fi
 
           mv "${linux_zip}" "dist/Mainline-Slippi-${VERSION}-Linux.zip"
+          if [[ -n "${linux_playback_zip}" && -f "${linux_playback_zip}" ]]; then
+            mv "${linux_playback_zip}" "dist/Mainline-Slippi-${VERSION}-Linux-Playback.zip"
+          fi
           mv "${win_zip}" "dist/Mainline-Slippi-${VERSION}-Win.zip"
+          if [[ -n "${win_playback_zip}" && -f "${win_playback_zip}" ]]; then
+            mv "${win_playback_zip}" "dist/Mainline-Slippi-${VERSION}-Win-Playback.zip"
+          fi
           if [[ -n "${mac_dmg}" && -f "${mac_dmg}" ]]; then
             mv "${mac_dmg}" "dist/Mainline-Slippi-${VERSION}-Mac.dmg"
+          fi
+          if [[ -n "${mac_playback_dmg}" && -f "${mac_playback_dmg}" ]]; then
+            mv "${mac_playback_dmg}" "dist/Mainline-Slippi-${VERSION}-Mac-Playback.dmg"
           fi
           ls -lh dist/
 
@@ -49,4 +67,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.ref_name }}" dist/* --clobber --repo "${{ github.repository }}"
+          gh release upload "${RELEASE_TAG}" dist/* --clobber --repo "${{ github.repository }}"

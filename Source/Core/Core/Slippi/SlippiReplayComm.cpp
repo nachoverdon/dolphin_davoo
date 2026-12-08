@@ -1,6 +1,7 @@
 #include "SlippiReplayComm.h"
 
 #include <cctype>
+#include <iostream>
 #include <memory>
 
 #include "Common/CommonPaths.h"
@@ -94,7 +95,17 @@ bool SlippiReplayComm::isNewReplay()
 void SlippiReplayComm::nextReplay()
 {
   if (m_comm_file_settings.queue.empty())
+  {
+#ifdef IS_PLAYBACK
+    if (SConfig::GetSlippiConfig().cout_enabled && m_comm_file_settings.mode != "mirror" &&
+        !m_queue_was_empty)
+    {
+      std::cout << "[NO_GAME]" << std::endl;
+    }
+    m_queue_was_empty = true;
+#endif
     return;
+  }
 
   // Increment queue position
   m_comm_file_settings.queue.pop();
@@ -136,6 +147,7 @@ std::unique_ptr<Slippi::SlippiGame> SlippiReplayComm::loadGame()
     }
 
     current = ws;
+    m_queue_was_empty = false;
   }
 
   return std::move(result);

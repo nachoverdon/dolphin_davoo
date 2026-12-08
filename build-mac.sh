@@ -3,6 +3,9 @@
 
 QT_BREW_PATH=$(brew --prefix qt@6)
 CMAKE_FLAGS="-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DQT_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+if command -v ccache >/dev/null 2>&1; then
+  CMAKE_FLAGS+=" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+fi
 
 # For some reason the system xxhash library doesn't get properly linked,
 # at least on my M1. The clang command gets -lxxhash, but probably needs
@@ -20,6 +23,7 @@ export LIBRARY_PATH=$LIBRARY_PATH:/usr/local/lib:/usr/lib/
 if [ "$1" == "playback" ]
 then
         echo "Using Playback build config"
+        CMAKE_FLAGS+=" -DSLIPPI_PLAYBACK=true"
 else
         echo "Using Netplay build config"
         CMAKE_FLAGS+=" -DSLIPPI_PLAYBACK=false"

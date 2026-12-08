@@ -10,6 +10,11 @@
 #include <string>
 
 #include <fmt/format.h>
+#ifdef IS_PLAYBACK
+#ifndef IMGUI_DEFINE_MATH_OPERATORS
+#define IMGUI_DEFINE_MATH_OPERATORS
+#endif
+#endif
 #include <imgui.h>
 
 #include "AudioCommon/AudioCommon.h"
@@ -22,10 +27,6 @@
 #include "Core/System.h"
 
 #ifdef IS_PLAYBACK
-#ifndef IMGUI_DEFINE_MATH_OPERATORS
-#define IMGUI_DEFINE_MATH_OPERATORS
-#endif
-
 #include <imgui_internal.h>
 #include "Common/Logging/Log.h"
 #include "Core/Core.h"
@@ -235,9 +236,15 @@ static std::string GetTimeForFrame(s32 currFrame)
   int currMinutes = (int)(currSeconds / 60);
   int currRemainder = (int)(currSeconds % 60);
   // Position string (i.e. MM:SS)
-  char currTime[6];
-  sprintf(currTime, "%02d:%02d", currMinutes, currRemainder);
-  return std::string(currTime);
+  return fmt::format("{:02d}:{:02d}", currMinutes, currRemainder);
+}
+
+static float LinearScaleRatioFromInt(int v, int v_min, int v_max)
+{
+  if (v_min == v_max)
+    return 0.0f;
+  const int v_clamped = (v_min < v_max) ? ImClamp(v, v_min, v_max) : ImClamp(v, v_max, v_min);
+  return static_cast<float>(v_clamped - v_min) / static_cast<float>(v_max - v_min);
 }
 
 bool show_help = false;
@@ -279,8 +286,6 @@ bool ButtonCustom(const char* label, const ImVec2& size_arg,
   if (!ImGui::ItemAdd(bb, id))
     return false;
 
-  if (g.CurrentItemFlags & ImGuiItemFlags_ButtonRepeat)
-    flags |= ImGuiButtonFlags_Repeat;
   bool hovered, held;
   bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held, flags);
   if (pressed)
@@ -347,7 +352,7 @@ bool SeekBarBehavior(const ImRect& bb, ImGuiID id, int* v, int v_min, int v_max,
   auto hover_bb = ImRect(ImVec2(width * 0.0025f, height - scaled_height * 0.0475f),
                          ImVec2(width * 0.9975f, bb.Min.y));
 
-  const bool hovered = ImGui::ItemHoverable(hover_bb, id);
+  const bool hovered = ImGui::ItemHoverable(hover_bb, id, g.LastItemData.ItemFlags);
 
   if (!isHeld && isActive)
   {
@@ -410,10 +415,8 @@ bool SeekBarBehavior(const ImRect& bb, ImGuiID id, int* v, int v_min, int v_max,
   else
     isHeld = hovered && isDown;
 
-  float new_grab_t = ImGui::ScaleRatioFromValueT<int, int, float>(
-      ImGuiDataType_S32, new_value, v_min, v_max, false, linear_zero_pos, 0.0f);
-  float curr_grab_t = ImGui::ScaleRatioFromValueT<int, int, float>(
-      ImGuiDataType_S32, *v, v_min, v_max, false, linear_zero_pos, 0.0f);
+  float new_grab_t = LinearScaleRatioFromInt(new_value, v_min, v_max);
+  float curr_grab_t = LinearScaleRatioFromInt(*v, v_min, v_max);
 
   if (axis == ImGuiAxis_Y)
   {
@@ -510,7 +513,7 @@ bool VolumeBarBehavior(const ImRect& bb, ImGuiID id, int* v, int v_min, int v_ma
   }
 
   const bool isDown = g.IO.MouseDown[0];
-  const bool hovered = ImGui::ItemHoverable(bb, id);
+  const bool hovered = ImGui::ItemHoverable(bb, id, g.LastItemData.ItemFlags);
   static bool isHeld = false;
   bool value_changed = false;
   bool isActive = g.ActiveId == id;
@@ -566,8 +569,7 @@ bool VolumeBarBehavior(const ImRect& bb, ImGuiID id, int* v, int v_min, int v_ma
 
   isHeld = isHeld ? isHeld && isDown : hovered && isDown;
 
-  float grab_t = ImGui::ScaleRatioFromValueT<int, int, float>(ImGuiDataType_S32, *v, v_min, v_max,
-                                                              power, linear_zero_pos, 0.0f);
+  float grab_t = LinearScaleRatioFromInt(*v, v_min, v_max);
   if (axis == ImGuiAxis_Y)
   {
     grab_t = 1.0f - grab_t;

@@ -172,7 +172,12 @@ int main(int argc, char* argv[])
   const std::vector<std::string> args = parser->args();
 
 #ifdef _WIN32
-  FreeConsole();
+  bool keep_console = false;
+#ifdef IS_PLAYBACK
+  keep_console = options.is_set("cout");
+#endif
+  if (!keep_console)
+    FreeConsole();
 #endif
 
   UICommon::SetUserDirectory(static_cast<const char*>(options.get("user")));
@@ -183,8 +188,10 @@ int main(int argc, char* argv[])
   Settings::Instance().SetSlippiInputFile(static_cast<const char*>(options.get("slippi_input")));
 
 #ifdef IS_PLAYBACK
-  if (options.is_set("hide-seekbar"))
+  if (options.is_set("hide_seekbar"))
     Settings::Instance().SetSlippiSeekbarEnabled(false);
+  if (options.is_set("cout"))
+    SConfig::GetSlippiConfig().cout_enabled = true;
 #endif
   if (options.is_set("dav_slippi_server"))
   {

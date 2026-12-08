@@ -330,6 +330,9 @@ private:
   u8 m_local_player_idx = 0;
   u8 m_remote_player_idx = 1;
 
+  bool m_should_output_cout = false;
+  bool m_output_current_frame = false;
+
   // Frame skipping variables
   int frames_to_skip = 0;
   bool is_currently_skipping = false;
