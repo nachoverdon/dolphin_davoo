@@ -1182,14 +1182,14 @@ void CEXISlippi::prepareIsFileReady()
   m_output_current_frame = false;
   if (m_should_output_cout)
   {
-    auto last_frame = m_current_game->GetLatestIndex();
+    auto latest_frame = m_current_game->GetLatestIndex();
     auto game_end_method = m_current_game->GetGameEndMethod();
     auto watch_settings = g_replay_comm->current;
     std::cout << "[FILE_PATH] " << watch_settings.path << std::endl;
     if (game_end_method == 0 || game_end_method == 7)
       std::cout << "[LRAS]" << std::endl;
     std::cout << "[PLAYBACK_START_FRAME] " << watch_settings.start_frame << std::endl;
-    std::cout << "[GAME_END_FRAME] " << last_frame << std::endl;
+    std::cout << "[GAME_END_FRAME] " << latest_frame << std::endl;
     std::cout << "[PLAYBACK_END_FRAME] " << watch_settings.end_frame << std::endl;
   }
 #endif

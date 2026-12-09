@@ -16,7 +16,8 @@ fi
 
 # Homebrew's SDL2 is sdl2-compat, which loads SDL3 at runtime. We don't ship
 # SDL3, so build the bundled SDL2 statically instead.
-CMAKE_FLAGS+=" -DUSE_SYSTEM_SDL2=OFF"
+# Homebrew's fmt can also be newer than FMT_STRING expects; use bundled fmt.
+CMAKE_FLAGS+=" -DUSE_SYSTEM_SDL2=OFF -DUSE_SYSTEM_FMT=OFF"
 export LIBRARY_PATH=$LIBRARY_PATH:/usr/local/lib:/usr/lib/
 
 # Build type
